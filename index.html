@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Ultimate Tic-Tac-Toe — Ohne KI</title>
+<style>
+:root{
+  --bg:#071428; --card:#0b1220; --accent:#7c3aed; --muted:#94a3b8;
+  --x-color: #7c3aed; --o-color: #10b981; --legal-glow: rgba(124,58,237,0.18);
+  --focus-glow: rgba(124,58,237,0.24); --win:#10b981; --lose:#ef4444; --glass: rgba(255,255,255,0.04);
+  --active-color: var(--x-color);
+}
+*{box-sizing:border-box;font-family:Inter,ui-sans-serif,system-ui,Helvetica,Arial}
+html,body{height:100%}
+body{margin:0;min-height:100vh;background:linear-gradient(160deg,#081025 0%, #071428 50%, #021018 100%);color:#e6eef8;display:flex;align-items:center;justify-content:center;padding:20px}
+.container{width:100%;max-width:1100px}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;gap:12px}
+h1{font-size:20px;margin:0}
+.controls{display:flex;gap:8px;align-items:center}
+button{background:var(--accent);border:none;padding:8px 12px;border-radius:10px;color:white;cursor:pointer;box-shadow:0 6px 18px rgba(124,58,237,0.12);font-weight:600}
+button.ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);box-shadow:none}
+button.warn{background:var(--lose)}
+.board-wrap{display:grid;grid-template-columns:1fr 360px;gap:20px}
+.big-board{width:100%;aspect-ratio:1/1;background:var(--card);padding:12px;border-radius:16px;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:10px;position:relative}
+.small-board{background:var(--glass);border-radius:10px;padding:6px;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;position:relative;transition:transform .12s ease,box-shadow .12s ease;border:2px solid transparent}
+.small-board.highlight{box-shadow:0 8px 30px rgba(124,58,237,0.12);transform:translateY(-3px) scale(1.01);border-color:var(--active-color)}
+.small-board.locked{filter:grayscale(.25);opacity:.92}
+.small-board.won::after{content:attr(data-winner);position:absolute;inset:8px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:48px;font-weight:900;opacity:.92;pointer-events:none}
+.small-board.won.x::after{background:linear-gradient(90deg, rgba(124,58,237,.14), rgba(124,58,237,.06));color:#e9d5ff}
+.small-board.won.o::after{background:linear-gradient(90deg, rgba(16,185,129,.12), rgba(16,185,129,.06));color:#d1fae5}
+.cell{background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent);position:relative;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;cursor:pointer;user-select:none;outline: none}
+.cell.disabled{cursor:not-allowed;opacity:.5}
+.mark{position:absolute;inset:6px;display:flex;align-items:center;justify-content:center;font-size:28px}
+.mark.x{color:var(--x-color)}
+.mark.o{color:var(--o-color)}
+aside{background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);padding:16px;border-radius:12px;height:100%;display:flex;flex-direction:column;gap:12px}
+.status{padding:12px;border-radius:10px;background:linear-gradient(90deg, rgba(255,255,255,0.02), transparent);font-weight:700}
+.legend{font-size:13px;color:var(--muted)}
+.toggles{display:flex;gap:8px;align-items:center}
+.zoom-overlay{position:fixed;inset:0;background:rgba(2,6,23,0.75);display:none;align-items:center;justify-content:center;padding:24px;z-index:80}
+.zoom-overlay.show{display:flex}
+.zoom-panel{width:min(780px,95%);background:linear-gradient(180deg,#071229,#082033);padding:14px;border-radius:12px}
+.zoom-board{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.footer{margin-top:12px;font-size:13px;color:var(--muted)}
+.cell.legal{box-shadow:0 6px 25px var(--legal-glow);outline:3px solid rgba(124,58,237,0.08)}
+.cell:focus{box-shadow:0 8px 32px var(--focus-glow);outline:3px solid rgba(124,58,237,0.12)}
+.big-win{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:96px;font-weight:900;opacity:.12;pointer-events:none}
+/* Timer bar */
+.timer-bar{display:flex;gap:8px;margin-bottom:10px}
+.timer-thin{height:6px;border-radius:4px;position:relative;overflow:hidden}
+.timer-thin > div{position:absolute;left:0;top:0;bottom:0;width:100%}
+.sr-only{position:absolute!important;height:1px;width:1px;overflow:hidden;clip:rect(1px,1px,1px,1px);white-space:nowrap;border:0;padding:0;margin:-1px}
+</style>
+</head>
+<body>
+<div class="container">
+<header>
+<div style="display:flex;align-items:center;gap:12px">
+<button id="settingsBtn" class="ghost">Einstellungen</button>
+<h1>Ultimate Tic‑Tac‑Toe — Ohne KI</h1>
+</div>
+<div class="controls" role="toolbar" aria-label="Spielsteuerung">
+<button id="rulesBtn" class="ghost">Regeln</button>
+<button id="bypassBtn">Regel umgehen: AUS</button>
+<button id="resetBtn" class="warn">Neu starten</button>
+</div>
+</header>
+
+<div class="timer-bar" style="flex-direction:column;gap:4px;text-align:center;font-size:14px;">
+  <div style="display:flex;gap:8px;">
+    <div class="timer-thin" style="flex:1; height:6px; background:rgba(124,58,237,0.35); border-radius:4px; position:relative;">
+      <div id="timerXBar" style="position:absolute; left:0; top:0; bottom:0; width:100%; background:var(--x-color); border-radius:4px;"></div>
+    </div>
+    <div class="timer-thin" style="flex:1; height:6px; background:rgba(16,185,129,0.35); border-radius:4px; position:relative;">
+      <div id="timerOBar" style="position:absolute; right:0; top:0; bottom:0; width:100%; background:var(--o-color); border-radius:4px;"></div>
+    </div>
+    <div class="timer-thin" style="flex:0.6; height:6px; background:rgba(255,255,255,0.15); border-radius:4px; position:relative;">
+      <div id="timerBulletBar" style="position:absolute; left:0; top:0; bottom:0; width:100%; background:#fff; border-radius:4px;"></div>
+    </div>
+  </div>
+  <div style="display:flex;justify-content:space-between;">
+    <span id="timerXLabel">X: 300s</span>
+    <span id="timerOLabel">O: 300s</span>
+    <span id="timerBulletLabel">Bullet: 30s</span>
+  </div>
+</div>
+
+<div class="board-wrap">
+<div class="big-board" id="bigBoard" aria-label="Ultimate Tic-Tac-Toe" role="grid"></div>
+
+<aside>
+<div class="status" id="status">Spieler: X — Nächster Zug: beliebig</div>
+<div class="legend">Klicke auf ein kleines Feld zum Zoomen.</div>
+<div class="toggles">
+<label class="legend">Regel umgehen</label>
+<input type="checkbox" id="bypassCheckbox" aria-label="Regel umgehen">
+</div>
+<div style="flex:1"></div>
+<div class="footer">Züge werden automatisch gespeichert.</div>
+</aside>
+</div>
+</div>
+
+<div class="zoom-overlay" id="zoomOverlay" aria-hidden="true">
+<div class="zoom-panel" role="dialog" aria-modal="true">
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+<strong id="zoomTitle">Kleines Feld</strong>
+<button id="zoomBackBtn" class="ghost">Zurück</button>
+</div>
+<div class="zoom-board" id="zoomBoard"></div>
+</div>
+</div>
+
+<div id="rulesModal" style="display:none;position:fixed;inset:0;align-items:center;justify-content:center;z-index:90">
+<div style="background:linear-gradient(180deg,#071229,#082033);margin:auto;padding:18px;border-radius:12px;max-width:720px;">
+<h2>Regeln</h2>
+<ol>
+<li>Das Spielfeld besteht aus 9 kleinen 3×3‑Feldern.</li>
+<li>Der gesetzte Index bestimmt das nächste Feld des Gegners.</li>
+<li>Gewinne 3 kleine Felder in einer Reihe.</li>
+</ol>
+<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:10px">
+<button id="closeRules" class="ghost">Schließen</button>
+</div>
+</div>
+</div>
+
+<div id="settingsModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.6); align-items:center; justify-content:center; z-index:100;">
+<div style="background:#0b1220; padding:20px; border-radius:12px; width:360px;">
+<h2>Spiel-Einstellungen</h2>
+<label>Modus:
+<select id="gameMode">
+<option value="normal">Normal (Timer aktiv)</option>
+<option value="bullet">Bullet</option>
+<option value="notimer">Ohne Timer</option>
+</select>
+</label>
+<br><br>
+<label>Startzeit pro Spieler (Sek):
+<input id="setStartTime" type="number" value="300">
+</label>
+<br><br>
+<label>Bullet Zeit pro Zug (Sek):
+<input id="setBulletMoveTime" type="number" value="30">
+</label>
+<br><br>
+<label>Bullet Gesamtspielzeit (Sek):
+<input id="setBulletGameTime" type="number" value="180">
+</label>
+<br><br>
+<button id="applySettings">Übernehmen</button>
+<button id="closeSettings" class="ghost">Schließen</button>
+</div>
+</div>
+
+<div id="srAnnounce" class="sr-only" aria-live="polite"></div>
+
+<script>
+(() => {
+// -------------------------
+// State & Config
+// -------------------------
+const STORAGE_KEY = 'ultimate_ttt_no_ai';
+const WIN_LINES = [ [0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6] ];
+
+let state = { ...loadState() };
+
+let initialPlayerTime = state.playerTime || 300;
+let initialBulletTime = state.bulletTimer || 30;
+let timerX = initialPlayerTime;
+let timerO = initialPlayerTime;
+let bulletTimer = initialBulletTime;
+let perMoveTimer = 30;
+
+let globalTimerId = null;
+let perMoveTimerId = null;
+
+// -------------------------
+// Helpers
+// -------------------------
+function emptyState(){
+  return {
+    boards: Array.from({length:9}, ()=>Array(9).fill('')),
+    bigWins: Array(9).fill(''),
+    current:'X',
+    nextBoard:-1,
+    bypass:false,
+    finished:false,
+    gameMode:'normal'
+  };
+}
+function loadState(){ try{const r=localStorage.getItem(STORAGE_KEY);return r?JSON.parse(r):emptyState()}catch(e){return emptyState()} }
+function saveState(){ try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state)) } catch(e){} }
+
+function checkWinner(cells){ for(const [a,b,c] of WIN_LINES) if(cells[a] && cells[a]===cells[b] && cells[a]===cells[c]) return cells[a]; return null; }
+function isBoardLegal(b){ if(state.finished) return false; if(state.bypass) return true; return state.nextBoard===-1? !state.bigWins[b] && state.boards[b].some(c=>!c) : state.nextBoard===b && !state.bigWins[b]; }
+function isMoveLegal(b,c){ return !state.finished && !state.boards[b][c] && isBoardLegal(b); }
+
+function announce(message){ const sr = document.getElementById('srAnnounce'); sr.textContent = message; }
+
+// -------------------------
+// Render
+// -------------------------
+const bigBoardEl = document.getElementById('bigBoard');
+const statusEl = document.getElementById('status');
+
+function render(){
+  updateTimersUI();
+  bigBoardEl.innerHTML = '';
+  const frag = document.createDocumentFragment();
+
+  state.boards.forEach((cells, bigIndex)=>{
+    const sb = document.createElement('div');
+    sb.className = 'small-board';
+    sb.dataset.index = bigIndex;
+    sb.setAttribute('role','row');
+    sb.setAttribute('aria-label', `Kleines Feld ${bigIndex+1}`);
+
+    const won = state.bigWins[bigIndex];
+    if(won){ sb.classList.add('won', won.toLowerCase(), 'locked'); sb.setAttribute('data-winner',won); }
+    else if(cells.every(c=>c)) sb.classList.add('locked');
+
+    if(isBoardLegal(bigIndex)) sb.classList.add('highlight');
+
+    cells.forEach((val, cellIndex)=>{
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      if(val) cell.classList.add('disabled');
+      cell.dataset.big = bigIndex;
+      cell.dataset.cell = cellIndex;
+      cell.setAttribute('role','gridcell');
+
+      const mark = document.createElement('div');
+      mark.className = 'mark';
+      mark.textContent = val;
+      if(val==='X') mark.classList.add('x');
+      if(val==='O') mark.classList.add('o');
+      cell.appendChild(mark);
+
+      if(!val && isMoveLegal(bigIndex,cellIndex)){
+        cell.classList.add('legal');
+        cell.tabIndex=0;
+        cell.setAttribute('aria-disabled','false');
+      } else { cell.tabIndex=-1; cell.setAttribute('aria-disabled','true'); }
+
+      cell.addEventListener('click', ()=>onCellClick(bigIndex,cellIndex));
+      cell.addEventListener('keydown',(e)=>{ if(e.key==='Enter'||e.key===' ') onCellClick(bigIndex,cellIndex); });
+
+      sb.appendChild(cell);
+    });
+
+    sb.addEventListener('click',(e)=>{ if(e.target===sb) openZoom(bigIndex); });
+    frag.appendChild(sb);
+  });
+
+  bigBoardEl.appendChild(frag);
+  document.getElementById('bypassCheckbox').checked = state.bypass;
+  document.getElementById('bypassBtn').textContent = state.bypass? 'Regel umgehen: AN':'Regel umgehen: AUS';
+
+  if(state.finished){
+    const w = checkWinner(state.bigWins.map(x=> x==='D'?'':x));
+    statusEl.textContent = w ? `Spiel beendet — Gewonnen: ${w}` : 'Spiel beendet — Unentschieden';
+    announce(statusEl.textContent);
+  } else {
+    statusEl.textContent = `Spieler: ${state.current} — Nächster Zug: ${state.nextBoard===-1?'beliebig':'Feld '+(state.nextBoard+1)}`;
+    announce(`Spieler ${state.current} am Zug.`);
+  }
+
+  saveState();
+}
+
+// -------------------------
+// Move Handling
+// -------------------------
+function onCellClick(b,c){
+  if(!isMoveLegal(b,c)) return;
+  state.boards[b][c] = state.current;
+
+  const smallWinner = checkWinner(state.boards[b]);
+  if(smallWinner) state.bigWins[b]=smallWinner;
+  else if(state.boards[b].every(x=>x)) state.bigWins[b]='D';
+
+  state.nextBoard = (state.bigWins[c]||state.boards[c].every(x=>x)) ? -1 : c;
+
+  const globalWinner = checkWinner(state.bigWins.map(x=>x==='D'?'':x));
+  if(globalWinner || state.bigWins.every(x=>x)) state.finished=true;
+
+  state.current = state.current==='X'?'O':'X';
+  perMoveTimer = Number(document.getElementById('setBulletMoveTime').value) || 30;
+
+  render();
+}
+
+// -------------------------
+// Timers
+// -------------------------
+function updateTimersUI(){
+  const px=Math.max(initialPlayerTime,1), pb=Math.max(initialBulletTime,1);
+  document.getElementById('timerXBar').style.width=Math.max(0,Math.min(100,(timerX/px)*100))+'%';
+  document.getElementById('timerOBar').style.width=Math.max(0,Math.min(100,(timerO/px)*100))+'%';
+  document.getElementById('timerBulletBar').style.width=Math.max(0,Math.min(100,(bulletTimer/pb)*100))+'%';
+  document.getElementById('timerXLabel').textContent=`X: ${timerX}s`;
+  document.getElementById('timerOLabel').textContent=`O: ${timerO}s`;
+  document.getElementById('timerBulletLabel').textContent=`Bullet: ${bulletTimer}s`;
+}
+
+function startTimers(){
+  stopTimers();
+  if(state.gameMode==='notimer') return;
+
+  globalTimerId=setInterval(()=>{
+    if(state.finished) return;
+    if(state.current==='X') timerX--; else timerO--;
+    if(state.gameMode==='bullet') bulletTimer--;
+    if(timerX<=0||timerO<=0) finishByTime();
+    if(bulletTimer<=0 && state.gameMode==='bullet') finishByBullet();
+    updateTimersUI();
+  },1000);
+
+  if(state.gameMode==='bullet') startPerMoveCountdown();
+}
+
+function stopTimers(){ if(globalTimerId){clearInterval(globalTimerId);globalTimerId=null;} stopPerMoveCountdown(); }
+
+function startPerMoveCountdown(){
+  stopPerMoveCountdown();
+  perMoveTimer=Number(document.getElementById('setBulletMoveTime').value)||30;
+  perMoveTimerId=setInterval(()=>{
+    if(state.finished) return;
+    perMoveTimer--;
+    document.getElementById('timerBulletLabel').textContent=`Move: ${perMoveTimer}s`;
+    if(perMoveTimer<=0){ state.current=state.current==='X'?'O':'X'; perMoveTimer=Number(document.getElementById('setBulletMoveTime').value)||30; render(); }
+  },1000);
+}
+
+function stopPerMoveCountdown(){ if(perMoveTimerId){clearInterval(perMoveTimerId);perMoveTimerId=null;} }
+
+function finishByTime(){ stopTimers(); state.finished=true; const winner=timerX<=0?'O':'X'; alert(`Zeit abgelaufen! Gewinner: ${winner}`); render(); }
+function finishByBullet(){
+  stopTimers(); state.finished=true;
+  const countX=state.bigWins.filter(w=>'X'===w).length, countO=state.bigWins.filter(w=>'O'===w).length;
+  const winner=countX===countO?'Unentschieden':(countX>countO?'X':'O');
+  alert(`Bullet-Zeit abgelaufen! Gewinner: ${winner} (X:${countX}/O:${countO})`);
+  render();
+}
+
+// -------------------------
+// UI Actions
+// -------------------------
+document.getElementById('resetBtn').addEventListener('click',()=>{ if(confirm('Zurücksetzen?')){ state=emptyState(); timerX=initialPlayerTime; timerO=initialPlayerTime; bulletTimer=initialBulletTime; render(); } });
+document.getElementById('rulesBtn').addEventListener('click',()=>document.getElementById('rulesModal').style.display='flex');
+document.getElementById('closeRules').addEventListener('click',()=>document.getElementById('rulesModal').style.display='none');
+document.getElementById('bypassBtn').addEventListener('click',()=>{ state.bypass=!state.bypass; if(state.bypass) state.nextBoard=-1; render(); });
+document.getElementById('bypassCheckbox').addEventListener('change',(e)=>{ state.bypass=e.target.checked; if(state.bypass) state.nextBoard=-1; render(); });
+
+// Settings
+document.getElementById('settingsBtn').onclick=()=>{
+  const m=document.getElementById('gameMode'); m.value=state.gameMode||'normal';
+  document.getElementById('setStartTime').value=initialPlayerTime;
+  document.getElementById('setBulletMoveTime').value=perMoveTimer;
+  document.getElementById('setBulletGameTime').value=bulletTimer;
+  document.getElementById('settingsModal').style.display='flex';
+};
+document.getElementById('closeSettings').onclick=()=>document.getElementById('settingsModal').style.display='none';
+document.getElementById('applySettings').onclick=()=>{
+  const gm=document.getElementById('gameMode').value;
+  initialPlayerTime=Number(document.getElementById('setStartTime').value)||300;
+  perMoveTimer=Number(document.getElementById('setBulletMoveTime').value)||30;
+  bulletTimer=Number(document.getElementById('setBulletGameTime').value)||180;
+  timerX=initialPlayerTime; timerO=initialPlayerTime;
+  state.gameMode=gm;
+  document.getElementById('settingsModal').style.display='none';
+  stopTimers(); render(); if(state.gameMode!=='notimer') startTimers();
+};
+
+// Zoom
+let lastFocus=null;
+const zoomOverlay=document.getElementById('zoomOverlay');
+const zoomBoard=document.getElementById('zoomBoard');
+const zoomTitle=document.getElementById('zoomTitle');
+
+function openZoom(b){
+  lastFocus=document.activeElement;
+  zoomOverlay.classList.add('show');
+  zoomOverlay.setAttribute('aria-hidden','false');
+  zoomTitle.textContent=`Kleines Feld ${b+1}`;
+  zoomBoard.innerHTML='';
+  state.boards[b].forEach((v,i)=>{
+    const c=document.createElement('div');
+    c.style.position='relative'; c.style.paddingBottom='33%'; c.style.cursor='pointer'; c.tabIndex=0;
+    c.setAttribute('role','button'); c.setAttribute('aria-label',`Feld ${i+1}`);
+    const inner=document.createElement('div');
+    inner.style.position='absolute'; inner.style.inset='0'; inner.style.display='flex';
+    inner.style.alignItems='center'; inner.style.justifyContent='center'; inner.style.fontSize='48px';
+    inner.style.fontWeight='900'; inner.textContent=v;
+    c.appendChild(inner);
+    c.addEventListener('click',()=>{ onCellClick(b,i); closeZoom(); });
+    c.addEventListener('keydown',(e)=>{ if(e.key==='Enter'||e.key===' ') { onCellClick(b,i); closeZoom(); } });
+    zoomBoard.appendChild(c);
+  });
+  const first=zoomBoard.querySelector('[role="button"]')||document.getElementById('zoomBackBtn'); if(first) first.focus();
+}
+function closeZoom(){ zoomOverlay.classList.remove('show'); zoomOverlay.setAttribute('aria-hidden','true'); if(lastFocus && lastFocus.focus) lastFocus.focus(); }
+document.getElementById('zoomBackBtn').addEventListener('click',closeZoom);
+zoomOverlay.addEventListener('click',(e)=>{ if(e.target===zoomOverlay) closeZoom(); });
+
+// Keyboard Reset
+window.addEventListener('keydown',(e)=>{ if(e.key.toLowerCase()==='r'){ if(confirm('Reset?')){ state=emptyState(); timerX=initialPlayerTime; timerO=initialPlayerTime; bulletTimer=initialBulletTime; render(); } }});
+
+// -------------------------
+// Init
+// -------------------------
+render();
+startTimers();
+
+})();
+</script>
+</body>
+</html>
